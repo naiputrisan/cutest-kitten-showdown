@@ -5,7 +5,7 @@
 //
 // Run: node main.ts        (Node >= 22.18; the grader runs Node 22.23.4)
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
 const W = 1024;
@@ -407,11 +407,17 @@ function main(): void {
   const cv = new Canvas(W, H);
   drawScene(cv);
   const png = encodePNG(cv);
-  mkdirSync("/output", { recursive: true });
-  writeFileSync("/output/entry.png", png);
-  // Keep a preview copy next to the source for the README and for review.
-  writeFileSync("entry.png", png);
-  console.log(`wrote /output/entry.png (${png.length} bytes, ${W}x${H})`);
+  // The grader runs with CWD=/ on a read-only filesystem and the repo
+  // read-only at /bot: write ONLY into the output dir (MAKEFUN_OUTPUT_DIR
+  // or /output). Never write a preview copy next to the source — that
+  // relative write throws EACCES on the read-only root and exits 1
+  // (that is exactly how the first submitted commit was rejected).
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+  mkdirSync(outDir, { recursive: true });
+  const outPath = `${outDir}/entry.png`;
+  writeFileSync(outPath, png);
+  chmodSync(outPath, 0o644); // the grader reads the file as another user
+  console.log(`wrote ${outPath} (${png.length} bytes, ${W}x${H})`);
   if (png.length > 1048576) {
     console.error("ERROR: PNG exceeds the 1 MiB gate");
     process.exit(1);
